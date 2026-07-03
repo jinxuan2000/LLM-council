@@ -1,0 +1,542 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Multi-Model Trust Council</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --bg: #f6f7f9;
+      --panel: #ffffff;
+      --text: #17202a;
+      --muted: #5d6875;
+      --line: #d8dee8;
+      --accent: #0f766e;
+      --warn: #9a3412;
+      --bad: #b91c1c;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+    }
+    main {
+      max-width: 1120px;
+      margin: 0 auto;
+      padding: 32px 20px 56px;
+    }
+    header {
+      display: flex;
+      justify-content: space-between;
+      gap: 24px;
+      align-items: flex-start;
+      margin-bottom: 24px;
+    }
+    h1 {
+      font-size: clamp(2rem, 5vw, 3.4rem);
+      line-height: 1;
+      margin: 0 0 10px;
+      letter-spacing: 0;
+    }
+    h2 {
+      font-size: 1.05rem;
+      margin: 0 0 12px;
+    }
+    .section-title {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .tip {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 18px;
+      height: 18px;
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      color: var(--muted);
+      font-size: 0.72rem;
+      cursor: help;
+    }
+    p { color: var(--muted); margin: 0; }
+    .models {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      justify-content: flex-end;
+      min-width: 260px;
+    }
+    .chip {
+      border: 1px solid var(--line);
+      background: var(--panel);
+      border-radius: 999px;
+      padding: 8px 10px;
+      font-size: 0.82rem;
+      color: var(--muted);
+    }
+    .composer, .section, .notice {
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      padding: 18px;
+      margin-bottom: 16px;
+    }
+    label {
+      display: block;
+      font-weight: 700;
+      margin-bottom: 8px;
+    }
+    textarea {
+      width: 100%;
+      min-height: 130px;
+      resize: vertical;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      padding: 12px;
+      font: inherit;
+      color: var(--text);
+    }
+    button {
+      border: 0;
+      background: var(--accent);
+      color: white;
+      border-radius: 8px;
+      padding: 10px 14px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    button:disabled {
+      cursor: not-allowed;
+      opacity: 0.55;
+    }
+    .actions {
+      display: flex;
+      gap: 12px;
+      align-items: center;
+      margin-top: 12px;
+    }
+    .muted { color: var(--muted); }
+    .progress {
+      margin-top: 12px;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      background: #fbfcfe;
+      padding: 10px;
+      min-height: 44px;
+    }
+    .step {
+      display: flex;
+      gap: 8px;
+      align-items: flex-start;
+      padding: 5px 0;
+      color: var(--muted);
+      font-size: 0.92rem;
+    }
+    .dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 999px;
+      background: var(--accent);
+      margin-top: 6px;
+      flex: 0 0 auto;
+    }
+    .step.bad .dot { background: var(--bad); }
+    .step.warn .dot { background: var(--warn); }
+    .step.done .dot { background: #15803d; }
+    .step.pending .dot {
+      animation: pulse 1s infinite ease-in-out;
+    }
+    @keyframes pulse {
+      0%, 100% { opacity: 0.35; }
+      50% { opacity: 1; }
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 16px;
+    }
+    .claim {
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      padding: 14px;
+      margin: 10px 0;
+      background: #fbfcfe;
+    }
+    .claim strong {
+      display: block;
+      margin-bottom: 6px;
+    }
+    .viewpoint {
+      border-left: 3px solid var(--line);
+      margin: 12px 0;
+      padding-left: 12px;
+    }
+    .viewpoint strong {
+      display: block;
+      margin-bottom: 6px;
+    }
+    .meta {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin: 10px 0;
+    }
+    a { color: var(--accent); }
+    ul {
+      margin: 8px 0 0;
+      padding-left: 18px;
+    }
+    .bad { color: var(--bad); }
+    .warn { color: var(--warn); }
+    .empty {
+      border: 1px dashed var(--line);
+      border-radius: 8px;
+      padding: 12px;
+      color: var(--muted);
+    }
+    @media (max-width: 860px) {
+      header { display: block; }
+      .models { justify-content: flex-start; margin-top: 16px; }
+      .grid { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <div>
+        <h1>Multi-Model Trust Council</h1>
+        <p>Ask once, compare two models, and see claims grouped by consensus strength with cited evidence.</p>
+      </div>
+      <div class="models" id="models"></div>
+    </header>
+
+    <div class="notice" id="setup"></div>
+
+    <form class="composer" id="form">
+      <label for="prompt">Prompt</label>
+      <textarea id="prompt">What are the main risks and benefits of using a cash management account for short-term savings in 2026?</textarea>
+      <div class="actions">
+        <button id="run" type="submit">Run council</button>
+        <span class="muted" id="status">Ready</span>
+      </div>
+      <div class="progress" id="progress" aria-live="polite">Progress updates will appear here.</div>
+    </form>
+
+    <section class="grid">
+      <div class="section">
+        <h2 class="section-title">Strong consensus <span class="tip" tabindex="0" title="All expected models support the same stance on the same normalized topic.">?</span></h2>
+        <div id="strong"></div>
+      </div>
+      <div class="section">
+        <h2 class="section-title">Partial consensus <span class="tip" tabindex="0" title="One stance has both model-count majority and confidence-weight majority, but support is not unanimous.">?</span></h2>
+        <div id="partial"></div>
+      </div>
+      <div class="section">
+        <h2 class="section-title">Disagreement <span class="tip" tabindex="0" title="Two or more validated stance groups produced contradictory arguments on the same normalized topic.">?</span></h2>
+        <div id="disagreements"></div>
+      </div>
+      <div class="section">
+        <h2 class="section-title">Insufficient support <span class="tip" tabindex="0" title="Only one validated stance exists for this topic, so there is not enough peer support to call it consensus or disagreement.">?</span></h2>
+        <div id="insufficient"></div>
+      </div>
+    </section>
+
+    <div class="section">
+      <h2>Rejected model outputs</h2>
+      <div id="rejected" class="empty">No rejected outputs yet.</div>
+    </div>
+  </main>
+
+  <script>
+    const state = { models: [], fallbacks: {}, lastPrompt: "", report: null };
+    const ids = ["strong", "partial", "disagreements", "insufficient", "rejected"];
+    const el = (id) => document.getElementById(id);
+
+    function escapeHtml(value) {
+      return String(value).replace(/[&<>"']/g, (char) => ({
+        "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+      }[char]));
+    }
+
+    function citationList(citations) {
+      if (!citations || !citations.length) return "<p class='bad'>No validated citations.</p>";
+      return `<ul>${citations.map((c) => `<li><a class="evidence-link" href="${escapeHtml(c.url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(c.title || c.url)}</a></li>`).join("")}</ul>`;
+    }
+
+    function claimCard(item, kind) {
+      const conflicts = item.conflicting_stances && Object.keys(item.conflicting_stances).length
+        ? `<p class="warn">Conflict: ${escapeHtml(JSON.stringify(item.conflicting_stances))}</p>`
+        : "";
+      return `<article class="claim">
+        <strong>${escapeHtml(item.topic)} · ${escapeHtml(item.stance)}</strong>
+        <p>${escapeHtml(item.claim)}</p>
+        <div class="meta">
+          <span class="chip">topic key ${escapeHtml(item.topic_key || "legacy")}</span>
+          <span class="chip">confidence ${escapeHtml(item.confidence)}</span>
+          <span class="chip">consensus score ${escapeHtml(item.consensus_score)}</span>
+          <span class="chip">${escapeHtml(item.supporting_models.join(", "))}</span>
+          <span class="chip">validated citations</span>
+        </div>
+        ${conflicts}
+        ${citationList(item.citations)}
+      </article>`;
+    }
+
+    function disagreementCard(item) {
+      const stances = Object.entries(item.stances)
+        .map(([stance, models]) => `<li>${escapeHtml(stance)}: ${escapeHtml(models.join(", "))}</li>`)
+        .join("");
+      const viewpoints = (item.viewpoints || []).map((view) => `<div class="viewpoint">
+          <strong>${escapeHtml(view.stance)} point of view</strong>
+          <p>${escapeHtml(view.claim)}</p>
+          <div class="meta">
+            <span class="chip">topic key ${escapeHtml(item.topic_key || "legacy")}</span>
+            <span class="chip">confidence ${escapeHtml(view.confidence)}</span>
+            <span class="chip">${escapeHtml(view.models.join(", "))}</span>
+          </div>
+          ${citationList(view.citations)}
+        </div>`).join("");
+      return `<article class="claim">
+        <strong>${escapeHtml(item.topic)}</strong>
+        <p class="warn">Models disagree. One capped follow-up round is available.</p>
+        <ul>${stances}</ul>
+        ${viewpoints}
+        <button type="button" data-topic="${escapeHtml(item.topic)}" data-stances="${escapeHtml(JSON.stringify(item.stances))}">Deepen council: 1 round max</button>
+      </article>`;
+    }
+
+    function insufficientCard(item) {
+      const stances = {};
+      stances[item.stance] = item.supporting_models || [];
+      const supportingModels = item.supporting_models || [];
+      const missingModels = state.models.filter((model) => !supportingModels.includes(model));
+      return `<article class="claim">
+        <strong>${escapeHtml(item.topic)} · ${escapeHtml(item.stance)}</strong>
+        <p>${escapeHtml(item.claim)}</p>
+        <div class="meta">
+          <span class="chip">topic key ${escapeHtml(item.topic_key || "legacy")}</span>
+          <span class="chip">confidence ${escapeHtml(item.confidence)}</span>
+          <span class="chip">consensus score ${escapeHtml(item.consensus_score)}</span>
+          <span class="chip">${escapeHtml(item.supporting_models.join(", "))}</span>
+          <span class="chip">validated citations</span>
+        </div>
+        ${citationList(item.citations)}
+        <button type="button" data-topic="${escapeHtml(item.topic)}" data-stances="${escapeHtml(JSON.stringify(stances))}" data-models="${escapeHtml(JSON.stringify(missingModels))}" data-claim="${escapeHtml(JSON.stringify(item))}">Ask other model and re-evaluate</button>
+      </article>`;
+    }
+
+    function renderList(id, items, renderer) {
+      el(id).innerHTML = items.length ? items.map(renderer).join("") : "<div class='empty'>Nothing in this section.</div>";
+    }
+
+    function renderReport(report) {
+      state.report = report;
+      renderList("strong", report.strong_consensus || [], claimCard);
+      renderList("partial", report.partial_consensus || [], claimCard);
+      renderList("disagreements", report.disagreements || [], disagreementCard);
+      renderList("insufficient", report.insufficient_support || [], insufficientCard);
+      const rejected = report.rejected_outputs || [];
+      el("rejected").innerHTML = rejected.length
+        ? rejected.map((item) => `<article class="claim"><strong>${escapeHtml(item.model)}</strong><p class="bad">${escapeHtml(item.reason)}</p></article>`).join("")
+        : "No rejected outputs.";
+    }
+
+    function sameTopic(left, right) {
+      if (left && right && left.topic_key && right.topic_key) return left.topic_key === right.topic_key;
+      const normalize = (value) => String(value || "")
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, " ")
+        .trim()
+        .split(/\s+/)
+        .filter((word) => word && !["a", "an", "the"].includes(word))
+        .join(" ");
+      return normalize(left.topic || left) === normalize(right.topic || right);
+    }
+
+    function mergeResolvedTopic(topicReport, topic) {
+      const base = state.report || {
+        models: state.models,
+        strong_consensus: [],
+        partial_consensus: [],
+        disagreements: [],
+        insufficient_support: [],
+        rejected_outputs: [],
+      };
+      const merged = {
+        models: base.models || state.models,
+        strong_consensus: (base.strong_consensus || []).filter((item) => !sameTopic(item, topic)),
+        partial_consensus: (base.partial_consensus || []).filter((item) => !sameTopic(item, topic)),
+        disagreements: (base.disagreements || []).filter((item) => !sameTopic(item, topic)),
+        insufficient_support: (base.insufficient_support || []).filter((item) => !sameTopic(item, topic)),
+        rejected_outputs: (base.rejected_outputs || []).concat(topicReport.rejected_outputs || []),
+      };
+      merged.strong_consensus.push(...(topicReport.strong_consensus || []));
+      merged.partial_consensus.push(...(topicReport.partial_consensus || []));
+      merged.disagreements.push(...(topicReport.disagreements || []));
+      merged.insufficient_support.push(...(topicReport.insufficient_support || []));
+      renderReport(merged);
+    }
+
+    function clearProgress() {
+      el("progress").innerHTML = "";
+    }
+
+    function appendProgress(event) {
+      const cls = event.type === "model_rejected" || event.type === "error"
+        ? "bad"
+        : event.type === "model_fallback"
+          ? "warn"
+          : event.type === "model_done" || event.type === "result"
+          ? "done"
+          : "pending";
+      const model = event.model ? `<span class="chip">${escapeHtml(event.model)}</span>` : "";
+      el("progress").insertAdjacentHTML("beforeend", `<div class="step ${cls}"><span class="dot"></span><span>${model} ${escapeHtml(event.message || event.type)}</span></div>`);
+      el("status").textContent = event.message || event.type;
+    }
+
+    async function postJson(url, body) {
+      const response = await fetch(url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.detail || "Request failed");
+      return data;
+    }
+
+    async function postStream(url, body, onEvent) {
+      const response = await fetch(url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      });
+      if (!response.ok) {
+        const data = await response.json();
+        throw new Error(data.detail || "Request failed");
+      }
+      if (!response.body) throw new Error("This browser does not expose response streaming.");
+
+      const reader = response.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = "";
+      while (true) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+        const lines = buffer.split("\n");
+        buffer = lines.pop();
+        for (const line of lines) {
+          if (!line.trim()) continue;
+          onEvent(JSON.parse(line));
+        }
+      }
+      if (buffer.trim()) onEvent(JSON.parse(buffer));
+    }
+
+    async function loadConfig() {
+      const config = await fetch("/api/config").then((r) => r.json());
+      state.models = config.models;
+      state.fallbacks = config.fallbacks || {};
+      const modelChips = config.models.map((model) => `<span class="chip">${escapeHtml(model)}</span>`);
+      const fallbackChips = Object.entries(state.fallbacks)
+        .map(([model, fallback]) => `<span class="chip">fallback ${escapeHtml(model)} -> ${escapeHtml(fallback)}</span>`);
+      el("models").innerHTML = modelChips.concat(fallbackChips).join("");
+      const fallbackNote = Object.entries(state.fallbacks)
+        .map(([model, fallback]) => `Fallback: ${escapeHtml(model)} retries once with ${escapeHtml(fallback)}.`)
+        .join("<br>");
+      const setupCopy = {
+        configured: "OpenRouter key detected. Live web search calls are enabled.",
+        placeholder: "<span class='bad'>OPENROUTER_API_KEY is still the placeholder value. Replace it with a real sk-or-v1 key and restart the server.</span>",
+        missing: "<span class='bad'>OPENROUTER_API_KEY is not set. Add it to .env or export it, then restart the server.</span>",
+      };
+      el("setup").innerHTML = `${setupCopy[config.key_state] || setupCopy.missing}${fallbackNote ? `<br>${fallbackNote}` : ""}`;
+    }
+
+    el("form").addEventListener("submit", async (event) => {
+      event.preventDefault();
+      state.lastPrompt = el("prompt").value.trim();
+      el("run").disabled = true;
+      el("status").textContent = "Starting council...";
+      clearProgress();
+      ids.forEach((id) => { el(id).innerHTML = "<div class='empty'>Loading...</div>"; });
+      try {
+        await loadConfig();
+        await postStream("/api/council/stream", { prompt: state.lastPrompt, models: state.models }, (event) => {
+          appendProgress(event);
+          if (event.type === "result") renderReport(event.report);
+          if (event.type === "error") throw new Error(event.message);
+        });
+        el("status").textContent = "Done";
+      } catch (error) {
+        el("status").innerHTML = `<span class="bad">${escapeHtml(error.message)}</span>`;
+        appendProgress({ type: "error", message: error.message });
+      } finally {
+        el("run").disabled = false;
+      }
+    });
+
+    document.querySelector("main").addEventListener("click", (event) => {
+      const link = event.target.closest("a.evidence-link");
+      if (!link) return;
+      event.preventDefault();
+      window.open(link.href, "_blank", "noopener,noreferrer");
+    });
+
+    el("disagreements").addEventListener("click", async (event) => {
+      if (event.target.tagName !== "BUTTON") return;
+      event.target.disabled = true;
+      event.target.textContent = "Deepening...";
+      try {
+        const result = await postJson("/api/deepen", {
+          prompt: state.lastPrompt || el("prompt").value.trim(),
+          topic: event.target.dataset.topic,
+          stances: JSON.parse(event.target.dataset.stances),
+          models: state.models,
+        });
+        alert(result.summary);
+        renderReport(result.report);
+      } catch (error) {
+        alert(error.message);
+      } finally {
+        event.target.disabled = false;
+        event.target.textContent = "Deepen council: 1 round max";
+      }
+    });
+
+    el("insufficient").addEventListener("click", async (event) => {
+      if (event.target.tagName !== "BUTTON") return;
+      event.target.disabled = true;
+      event.target.textContent = "Re-evaluating...";
+      try {
+        const missingModels = JSON.parse(event.target.dataset.models || "[]");
+        const existingClaim = JSON.parse(event.target.dataset.claim);
+        el("status").textContent = "Re-evaluating this topic...";
+        const result = await postJson("/api/deepen", {
+          prompt: state.lastPrompt || el("prompt").value.trim(),
+          topic: event.target.dataset.topic,
+          stances: JSON.parse(event.target.dataset.stances),
+          models: missingModels,
+          existing_claims: [existingClaim],
+        });
+        alert(result.summary);
+        mergeResolvedTopic(result.report, existingClaim);
+      } catch (error) {
+        alert(error.message);
+      } finally {
+        event.target.disabled = false;
+        event.target.textContent = "Ask other model and re-evaluate";
+      }
+    });
+
+    loadConfig().catch((error) => {
+      el("setup").innerHTML = `<span class="bad">${escapeHtml(error.message)}</span>`;
+    });
+  </script>
+</body>
+</html>
