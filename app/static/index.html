@@ -253,7 +253,7 @@
   </main>
 
   <script>
-    const state = { models: [], fallbacks: {}, lastPrompt: "", report: null };
+    const state = { models: [], fallbacks: {}, lastPrompt: "", report: null, insufficientItems: [] };
     const ids = ["strong", "partial", "disagreements", "insufficient", "rejected"];
     const el = (id) => document.getElementById(id);
 
@@ -310,11 +310,7 @@
       </article>`;
     }
 
-    function insufficientCard(item) {
-      const stances = {};
-      stances[item.stance] = item.supporting_models || [];
-      const supportingModels = item.supporting_models || [];
-      const missingModels = state.models.filter((model) => !supportingModels.includes(model));
+    function insufficientCard(item, index) {
       return `<article class="claim">
         <strong>${escapeHtml(item.topic)} · ${escapeHtml(item.stance)}</strong>
         <p>${escapeHtml(item.claim)}</p>
@@ -326,20 +322,21 @@
           <span class="chip">validated citations</span>
         </div>
         ${citationList(item.citations)}
-        <button type="button" data-topic="${escapeHtml(item.topic)}" data-stances="${escapeHtml(JSON.stringify(stances))}" data-models="${escapeHtml(JSON.stringify(missingModels))}" data-claim="${escapeHtml(JSON.stringify(item))}">Ask other model and re-evaluate</button>
+        <button type="button" data-topic="${escapeHtml(item.topic)}" data-insufficient-index="${index}">Ask other model and re-evaluate</button>
       </article>`;
     }
 
     function renderList(id, items, renderer) {
-      el(id).innerHTML = items.length ? items.map(renderer).join("") : "<div class='empty'>Nothing in this section.</div>";
+      el(id).innerHTML = items.length ? items.map((item, index) => renderer(item, index)).join("") : "<div class='empty'>Nothing in this section.</div>";
     }
 
     function renderReport(report) {
       state.report = report;
+      state.insufficientItems = report.insufficient_support || [];
       renderList("strong", report.strong_consensus || [], claimCard);
       renderList("partial", report.partial_consensus || [], claimCard);
       renderList("disagreements", report.disagreements || [], disagreementCard);
-      renderList("insufficient", report.insufficient_support || [], insufficientCard);
+      renderList("insufficient", state.insufficientItems, insufficientCard);
       const rejected = report.rejected_outputs || [];
       el("rejected").innerHTML = rejected.length
         ? rejected.map((item) => `<article class="claim"><strong>${escapeHtml(item.model)}</strong><p class="bad">${escapeHtml(item.reason)}</p></article>`).join("")
@@ -433,10 +430,20 @@
         buffer = lines.pop();
         for (const line of lines) {
           if (!line.trim()) continue;
-          onEvent(JSON.parse(line));
+          try {
+            onEvent(JSON.parse(line));
+          } catch (error) {
+            throw new Error(`Could not parse council progress event: ${error.message}`);
+          }
         }
       }
-      if (buffer.trim()) onEvent(JSON.parse(buffer));
+      if (buffer.trim()) {
+        try {
+          onEvent(JSON.parse(buffer));
+        } catch (error) {
+          throw new Error(`Could not parse council progress event: ${error.message}`);
+        }
+      }
     }
 
     async function loadConfig() {
@@ -500,7 +507,7 @@
           models: state.models,
         });
         alert(result.summary);
-        renderReport(result.report);
+        mergeResolvedTopic(result.report, event.target.dataset.topic);
       } catch (error) {
         alert(error.message);
       } finally {
@@ -514,13 +521,15 @@
       event.target.disabled = true;
       event.target.textContent = "Re-evaluating...";
       try {
-        const missingModels = JSON.parse(event.target.dataset.models || "[]");
-        const existingClaim = JSON.parse(event.target.dataset.claim);
+        const existingClaim = state.insufficientItems[Number(event.target.dataset.insufficientIndex)];
+        if (!existingClaim) throw new Error("Could not find the selected insufficient-support claim.");
+        const missingModels = state.models.filter((model) => !(existingClaim.supporting_models || []).includes(model));
+        const stances = { [existingClaim.stance]: existingClaim.supporting_models || [] };
         el("status").textContent = "Re-evaluating this topic...";
         const result = await postJson("/api/deepen", {
           prompt: state.lastPrompt || el("prompt").value.trim(),
           topic: event.target.dataset.topic,
-          stances: JSON.parse(event.target.dataset.stances),
+          stances,
           models: missingModels,
           existing_claims: [existingClaim],
         });

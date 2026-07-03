@@ -36,19 +36,31 @@ def configured_models(requested: list[str] | None = None) -> list[str]:
     return from_env or DEFAULT_MODELS
 
 
+def repair_json(text: str) -> str:
+    # ponytail: regex-only repair handles trailing commas; nested-string `}` still needs a JSON repair lib
+    return re.sub(r",\s*([}\]])", r"\1", text)
+
+
 def extract_json(text: str) -> dict[str, Any]:
     cleaned = text.strip()
     if cleaned.startswith("```"):
         cleaned = re.sub(r"^```(?:json)?", "", cleaned, flags=re.IGNORECASE).strip()
-        cleaned = re.sub(r"```$", "", cleaned).strip()
-    try:
-        return json.loads(cleaned)
-    except json.JSONDecodeError:
-        start = cleaned.find("{")
-        end = cleaned.rfind("}")
-        if start == -1 or end == -1 or end <= start:
-            raise ValueError("model did not return a JSON object") from None
-        return json.loads(cleaned[start : end + 1])
+        cleaned = re.sub(r"```\s*$", "", cleaned).strip()
+
+    candidates = [cleaned]
+    start = cleaned.find("{")
+    end = cleaned.rfind("}")
+    if start != -1 and end > start:
+        candidates.append(cleaned[start : end + 1])
+
+    for candidate in candidates:
+        for attempt in (candidate, repair_json(candidate)):
+            try:
+                return json.loads(attempt)
+            except json.JSONDecodeError:
+                continue
+
+    raise ValueError("model did not return a JSON object") from None
 
 
 def annotation_urls(annotations: list[dict[str, Any]]) -> set[str]:
@@ -78,6 +90,8 @@ def validate_model_payload(payload: dict[str, Any]) -> ModelOutput:
 
 
 def explain_model_error(exc: Exception) -> str:
+    if isinstance(exc, json.JSONDecodeError):
+        return "Model returned malformed JSON claims that could not be parsed."
     if isinstance(exc, httpx.HTTPStatusError):
         status = exc.response.status_code
         if status == 401:

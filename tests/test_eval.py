@@ -8,6 +8,7 @@ from app.council import (
     aggregate_consensus,
     call_valid_model,
     explain_model_error,
+    extract_json,
     openrouter_body,
     run_council,
     stream_council_events,
@@ -31,15 +32,125 @@ def payload(model, claims):
     }
 
 
-def claim(topic, stance, citation="https://example.com/a", confidence=0.82, text=None):
+def claim(topic, stance, citation="https://example.com/a", confidence=0.82, text=None, topic_key="main_answer"):
     return {
-        "topic_key": "main_answer",
+        "topic_key": topic_key,
         "topic": topic,
         "stance": stance,
         "claim": text or f"{topic} is {stance}",
         "confidence": confidence,
         "citations": [{"url": citation, "title": citation}],
     }
+
+
+def assert_single_category(report, category: str, topic: str | None = None) -> None:
+    buckets = {
+        "strong": report.strong_consensus,
+        "partial": report.partial_consensus,
+        "disagreement": report.disagreements,
+        "insufficient": report.insufficient_support,
+    }
+    for name, items in buckets.items():
+        if name == category:
+            assert len(items) == 1, f"expected one {category}, got {len(items)}: {items}"
+            if topic is not None:
+                assert items[0].topic == topic
+        else:
+            assert not items, f"expected empty {name}, got {len(items)}: {items}"
+
+
+@pytest.mark.parametrize(
+    "category,build_outputs,aggregate_kwargs,topic",
+    [
+        (
+            "strong",
+            lambda: [
+                validate_model_payload(payload("model-a", [claim("cash buffer", "positive")])),
+                validate_model_payload(payload("model-b", [claim("cash buffer", "positive")])),
+            ],
+            {},
+            "cash buffer",
+        ),
+        (
+            "partial",
+            lambda: [
+                validate_model_payload(payload("model-a", [claim("revenue growth", "positive", confidence=0.9)])),
+                validate_model_payload(payload("model-b", [claim("revenue growth", "positive", confidence=0.85)])),
+                validate_model_payload(payload("model-c", [claim("revenue growth", "neutral", confidence=0.2)])),
+            ],
+            {},
+            "revenue growth",
+        ),
+        (
+            "disagreement",
+            lambda: [
+                validate_model_payload(payload("model-a", [claim("liquidity risk", "positive", confidence=0.75)])),
+                validate_model_payload(payload("model-b", [claim("liquidity risk", "negative", confidence=0.75)])),
+            ],
+            {},
+            "liquidity risk",
+        ),
+        (
+            "insufficient",
+            lambda: [
+                validate_model_payload(payload("model-a", [claim("gold income", "negative", confidence=0.8)])),
+            ],
+            {"expected_model_count": 2},
+            "gold income",
+        ),
+    ],
+)
+def test_eval_four_category_matrix(category, build_outputs, aggregate_kwargs, topic):
+    report = aggregate_consensus(build_outputs(), **aggregate_kwargs)
+    assert_single_category(report, category, topic)
+
+
+def test_eval_insufficient_when_peer_model_covers_different_topic_key():
+    outputs = [
+        validate_model_payload(payload("model-a", [claim("cash buffer", "positive")])),
+        validate_model_payload(payload("model-b", [claim("fee drag", "negative", topic_key="risk")])),
+    ]
+
+    report = aggregate_consensus(outputs, expected_model_count=2)
+
+    assert not report.strong_consensus
+    assert not report.partial_consensus
+    assert not report.disagreements
+    assert len(report.insufficient_support) == 2
+    cash = next(item for item in report.insufficient_support if item.topic == "cash buffer")
+    risk = next(item for item in report.insufficient_support if item.topic == "fee drag")
+    assert cash.supporting_models == ["model-a"]
+    assert risk.supporting_models == ["model-b"]
+
+
+def test_eval_partial_consensus_with_four_model_majority():
+    outputs = [
+        validate_model_payload(payload("model-a", [claim("yield curve", "positive", confidence=0.8)])),
+        validate_model_payload(payload("model-b", [claim("yield curve", "positive", confidence=0.75)])),
+        validate_model_payload(payload("model-c", [claim("yield curve", "positive", confidence=0.7)])),
+        validate_model_payload(payload("model-d", [claim("yield curve", "negative", confidence=0.2)])),
+    ]
+
+    report = aggregate_consensus(outputs)
+
+    assert_single_category(report, "partial", "yield curve")
+    assert report.partial_consensus[0].supporting_models == ["model-a", "model-b", "model-c"]
+    assert report.partial_consensus[0].conflicting_stances == {"negative": ["model-d"]}
+
+
+def test_eval_disagreement_when_council_splits_evenly():
+    outputs = [
+        validate_model_payload(payload("model-a", [claim("rate outlook", "positive", confidence=0.8)])),
+        validate_model_payload(payload("model-b", [claim("rate outlook", "positive", confidence=0.7)])),
+        validate_model_payload(payload("model-c", [claim("rate outlook", "negative", confidence=0.8)])),
+        validate_model_payload(payload("model-d", [claim("rate outlook", "negative", confidence=0.7)])),
+    ]
+
+    report = aggregate_consensus(outputs)
+
+    assert_single_category(report, "disagreement", "rate outlook")
+    assert set(report.disagreements[0].stances["positive"]) == {"model-a", "model-b"}
+    assert set(report.disagreements[0].stances["negative"]) == {"model-c", "model-d"}
 
 
 def test_eval_default_models_use_deepseek_v4_flash_pair():
@@ -117,11 +228,8 @@ def test_eval_detects_unanimous_agreement():
 
     report = aggregate_consensus(outputs)
 
-    assert len(report.strong_consensus) == 1
-    assert report.strong_consensus[0].topic == "cash buffer"
+    assert_single_category(report, "strong", "cash buffer")
     assert report.strong_consensus[0].supporting_models == ["model-a", "model-b"]
-    assert not report.partial_consensus
-    assert not report.disagreements
 
 
 def test_eval_separates_partial_consensus_from_full_consensus():
@@ -133,8 +241,7 @@ def test_eval_separates_partial_consensus_from_full_consensus():
 
     report = aggregate_consensus(outputs)
 
-    assert not report.strong_consensus
-    assert len(report.partial_consensus) == 1
+    assert_single_category(report, "partial", "revenue growth")
     assert report.partial_consensus[0].supporting_models == ["model-a", "model-b"]
     assert report.partial_consensus[0].conflicting_stances == {"neutral": ["model-c"]}
     assert report.partial_consensus[0].consensus_score == 0.55
@@ -178,11 +285,7 @@ def test_eval_one_sided_topic_is_insufficient_support_not_disagreement():
 
     report = aggregate_consensus(outputs, expected_model_count=2)
 
-    assert not report.strong_consensus
-    assert not report.partial_consensus
-    assert not report.disagreements
-    assert len(report.insufficient_support) == 1
-    assert report.insufficient_support[0].topic == "gold income"
+    assert_single_category(report, "insufficient", "gold income")
     assert report.insufficient_support[0].supporting_models == ["model-a"]
 
 
@@ -214,9 +317,7 @@ def test_eval_flags_conflicting_stances_as_disagreement():
 
     report = aggregate_consensus(outputs)
 
-    assert not report.strong_consensus
-    assert not report.partial_consensus
-    assert len(report.disagreements) == 1
+    assert_single_category(report, "disagreement", "liquidity risk")
     assert report.disagreements[0].stances == {
         "positive": ["model-a"],
         "negative": ["model-b"],
@@ -311,6 +412,27 @@ def test_eval_deepen_combines_existing_claim_with_missing_model(monkeypatch):
     assert report.strong_consensus[0].supporting_models == ["model-a", "model-b"]
 
 
+def test_eval_extract_json_repairs_trailing_commas():
+    raw = """```json
+{
+  "claims": [
+    {
+      "topic_key": "main_answer",
+      "topic": "cash buffer",
+      "stance": "positive",
+      "claim": "Cash buffers help liquidity.",
+      "confidence": 0.8,
+      "citations": [{"url": "https://example.com/a", "title": "A"}],
+    },
+  ],
+}
+```"""
+    parsed = extract_json(raw)
+
+    assert len(parsed["claims"]) == 1
+    assert parsed["claims"][0]["topic"] == "cash buffer"
+
+
 def test_eval_retries_once_when_model_returns_no_json(monkeypatch):
     calls = []
 
@@ -347,14 +469,18 @@ def test_eval_frontend_shows_weighted_score_and_disagreement_viewpoints():
     assert "All expected models support the same stance" in html
     assert "Ask other model and re-evaluate" in html
     assert 'el("insufficient").addEventListener("click"' in html
+    assert 'el("disagreements").addEventListener("click"' in html
     assert 'await postJson("/api/deepen"' in html
-    assert "missingModels" in html
-    assert "supportingModels" in html
-    assert "models: missingModels" in html
+    assert "data-insufficient-index" in html
+    assert "state.insufficientItems" in html
     assert "existing_claims" in html
     insufficient_handler = html[html.index('el("insufficient").addEventListener("click"') :]
     assert "mergeResolvedTopic(result.report" in insufficient_handler
     assert 'el("insufficient").innerHTML' not in insufficient_handler
+    disagreement_handler = html[html.index('el("disagreements").addEventListener("click"') :]
+    disagreement_handler = disagreement_handler[: disagreement_handler.index('el("insufficient").addEventListener("click"')]
+    assert "mergeResolvedTopic(result.report" in disagreement_handler
+    assert "renderReport(result.report)" not in disagreement_handler
     assert "function sameTopic" in html
     assert "function mergeResolvedTopic" in html
     assert "topic_key" in html
