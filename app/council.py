@@ -343,7 +343,7 @@ async def call_openrouter(
         "Authorization": f"Bearer {api_key}",
         "Content-Type": "application/json",
         "HTTP-Referer": "http://localhost:8000",
-        "X-Title": "Multi-Model Trust Council Demo",
+        "X-Title": "Multi-Model Trust Council",
     }
     async with httpx.AsyncClient(timeout=45) as client:
         response = await client.post(OPENROUTER_URL, headers=headers, json=body)

@@ -1,6 +1,6 @@
 # Multi-Model Trust Council
 
-A small FastAPI demo for the A2B2 **Part 4, Brief B** (multi-model trust orchestration). One user prompt is routed to two or more OpenRouter models in parallel. Each model must return cited, structured claims. The app validates every claim before display, then groups them into four outcome categories so users see where models agree, where they conflict, and where evidence is too thin to trust.
+A small FastAPI app for multi-model trust orchestration. One user prompt is routed to two or more OpenRouter models in parallel. Each model must return cited, structured claims. The app validates every claim before display, then groups them into four outcome categories so users see where models agree, where they conflict, and where evidence is too thin to trust.
 
 Default council models:
 
@@ -214,4 +214,4 @@ Intentionally small: no database, auth, persistence, queue, or frontend build st
 
 ## AI-use disclosure
 
-Codex drafted the initial FastAPI/Pydantic implementation, vanilla UI, README, and eval harness from the written plan. I hand-verified the model IDs against OpenRouter's public models API, kept the repo within the requested file budget, and checked the eval behavior locally with deterministic mocked outputs.
+Codex assisted with the FastAPI/Pydantic implementation, vanilla UI, README, and eval harness. Model IDs were checked against OpenRouter's public models API, and the deterministic eval behavior is verified locally with mocked outputs.

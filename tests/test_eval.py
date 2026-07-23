@@ -466,7 +466,9 @@ def test_eval_frontend_shows_weighted_score_and_disagreement_viewpoints():
     assert "point of view" in html
     assert "item.viewpoints" in html
     assert "insufficient_support" in html
-    assert "All expected models support the same stance" in html
+    assert "data-tip" in html
+    assert "Grouped by shared topic_key" in html
+    assert "more than half the models and more than half the confidence weight" in html
     assert "Ask other model and re-evaluate" in html
     assert 'el("insufficient").addEventListener("click"' in html
     assert 'el("disagreements").addEventListener("click"' in html
@@ -484,6 +486,19 @@ def test_eval_frontend_shows_weighted_score_and_disagreement_viewpoints():
     assert "function sameTopic" in html
     assert "function mergeResolvedTopic" in html
     assert "topic_key" in html
+
+
+def test_public_copy_has_no_assessment_wording():
+    public_text = "\n".join(
+        [
+            Path("README.md").read_text(),
+            Path("app/council.py").read_text(),
+            Path("app/static/index.html").read_text(),
+        ]
+    ).lower()
+
+    for forbidden in ["assessment", "assesment", "a2b2", "brief b", "part 4", "file budget", "written plan"]:
+        assert forbidden not in public_text
 
 
 def test_eval_rejects_missing_and_non_annotated_citations():

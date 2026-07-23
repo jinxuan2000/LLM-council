@@ -61,6 +61,37 @@
       color: var(--muted);
       font-size: 0.72rem;
       cursor: help;
+      position: relative;
+      flex: none;
+    }
+    .tip::after {
+      content: attr(data-tip);
+      position: absolute;
+      left: 50%;
+      top: calc(100% + 8px);
+      transform: translateX(-50%);
+      width: min(280px, 70vw);
+      padding: 10px 12px;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      background: var(--text);
+      color: #f8fafc;
+      font-size: 0.78rem;
+      font-weight: 500;
+      line-height: 1.45;
+      text-align: left;
+      white-space: normal;
+      box-shadow: 0 8px 24px rgba(23, 32, 42, 0.18);
+      opacity: 0;
+      visibility: hidden;
+      pointer-events: none;
+      transition: opacity 0.12s ease, visibility 0.12s ease;
+      z-index: 20;
+    }
+    .tip:hover::after,
+    .tip:focus-visible::after {
+      opacity: 1;
+      visibility: visible;
     }
     p { color: var(--muted); margin: 0; }
     .models {
@@ -229,19 +260,19 @@
 
     <section class="grid">
       <div class="section">
-        <h2 class="section-title">Strong consensus <span class="tip" tabindex="0" title="All expected models support the same stance on the same normalized topic.">?</span></h2>
+        <h2 class="section-title">Strong consensus <span class="tip" tabindex="0" aria-label="How strong consensus is classified" data-tip="Grouped by shared topic_key. Classified here when every council model returned the same stance on that topic and no model is missing from this topic.">?</span></h2>
         <div id="strong"></div>
       </div>
       <div class="section">
-        <h2 class="section-title">Partial consensus <span class="tip" tabindex="0" title="One stance has both model-count majority and confidence-weight majority, but support is not unanimous.">?</span></h2>
+        <h2 class="section-title">Partial consensus <span class="tip" tabindex="0" aria-label="How partial consensus is classified" data-tip="Grouped by shared topic_key. Multiple stances exist, but the leading stance has support from more than half the models and more than half the total confidence weight. Dissent stays visible in conflicting stances.">?</span></h2>
         <div id="partial"></div>
       </div>
       <div class="section">
-        <h2 class="section-title">Disagreement <span class="tip" tabindex="0" title="Two or more validated stance groups produced contradictory arguments on the same normalized topic.">?</span></h2>
+        <h2 class="section-title">Disagreement <span class="tip" tabindex="0" aria-label="How disagreement is classified" data-tip="Grouped by shared topic_key. Two or more stances conflict and neither side clears both majorities: more than half the models and more than half the confidence weight.">?</span></h2>
         <div id="disagreements"></div>
       </div>
       <div class="section">
-        <h2 class="section-title">Insufficient support <span class="tip" tabindex="0" title="Only one validated stance exists for this topic, so there is not enough peer support to call it consensus or disagreement.">?</span></h2>
+        <h2 class="section-title">Insufficient support <span class="tip" tabindex="0" aria-label="How insufficient support is classified" data-tip="Grouped by shared topic_key. Only one stance appears, but not every expected model contributed on this topic. This is missing peer support, not a direct conflict.">?</span></h2>
         <div id="insufficient"></div>
       </div>
     </section>
